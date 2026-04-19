@@ -1,0 +1,462 @@
+-- PowerScript para Roblox
+-- Funcionalidades: Vida zero com movimento, Bolinhas RGB (PowerScript e TP), Interface de Velocidade, Teleporte, ESP e Espiar Jogador
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
+local CoreGui = game:GetService("CoreGui")
+
+local LocalPlayer = Players.LocalPlayer
+local Mouse = LocalPlayer:GetMouse()
+
+-- Função para criar GUI arrastável
+local function MakeDraggable(gui)
+    local dragging, dragInput, dragStart, startPos
+    
+    gui.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+            dragging = true
+            dragStart = input.Position
+            startPos = gui.Position
+            
+            input.Changed:Connect(function()
+                if input.UserInputState == Enum.UserInputState.End then
+                    dragging = false
+                end
+            end)
+        end
+    end)
+    
+    gui.InputChanged:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
+            dragInput = input
+        end
+    end)
+    
+    UserInputService.InputChanged:Connect(function(input)
+        if input == dragInput and dragging then
+            local delta = input.Position - dragStart
+            gui.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+        end
+    end)
+end
+
+-- Função para efeito RGB
+local function ApplyRGB(guiElement)
+    local hue = 0
+    RunService.RenderStepped:Connect(function()
+        hue = hue + 0.01
+        if hue >= 1 then hue = 0 end
+        guiElement.BackgroundColor3 = Color3.fromHSV(hue, 1, 1)
+    end)
+end
+
+-- 1. Vida Zero mas continua andando
+local function SetupZeroHealthWalk()
+    local character = LocalPlayer.Character or LocalPlayer.CharacterAdded:Wait()
+    local humanoid = character:WaitForChild("Humanoid")
+    
+    -- Impede a morte padrão
+    humanoid:SetStateEnabled(Enum.HumanoidStateType.Dead, false)
+    
+    -- Força a vida a zero visualmente mas mantém o personagem vivo
+    RunService.Heartbeat:Connect(function()
+        if humanoid then
+            humanoid.Health = 0
+        end
+    end)
+end
+
+SetupZeroHealthWalk()
+LocalPlayer.CharacterAdded:Connect(SetupZeroHealthWalk)
+
+-- 2. Criar a Interface Principal (ScreenGui)
+local ScreenGui = Instance.new("ScreenGui")
+ScreenGui.Name = "PowerScriptGUI"
+ScreenGui.ResetOnSpawn = false
+-- Usar CoreGui se possível para evitar detecção/remoção, senão PlayerGui
+local success, err = pcall(function()
+    ScreenGui.Parent = CoreGui
+end)
+if not success then
+    ScreenGui.Parent = LocalPlayer:WaitForChild("PlayerGui")
+end
+
+-- 3. Bolinhas caindo do céu
+local function CreateFallingBalls()
+    -- Bolinha PowerScript
+    local PowerBall = Instance.new("TextButton")
+    PowerBall.Name = "PowerBall"
+    PowerBall.Size = UDim2.new(0, 50, 0, 50)
+    PowerBall.Position = UDim2.new(0.4, 0, -0.2, 0) -- Começa fora da tela (em cima)
+    PowerBall.Text = "PowerScript"
+    PowerBall.TextScaled = true
+    PowerBall.TextColor3 = Color3.new(1, 1, 1)
+    PowerBall.Parent = ScreenGui
+    
+    local UICorner1 = Instance.new("UICorner")
+    UICorner1.CornerRadius = UDim.new(1, 0)
+    UICorner1.Parent = PowerBall
+    
+    ApplyRGB(PowerBall)
+    MakeDraggable(PowerBall)
+    
+    -- Bolinha TP
+    local TPBall = Instance.new("TextButton")
+    TPBall.Name = "TPBall"
+    TPBall.Size = UDim2.new(0, 50, 0, 50)
+    TPBall.Position = UDim2.new(0.6, 0, -0.2, 0)
+    TPBall.Text = "TP"
+    TPBall.TextScaled = true
+    TPBall.TextColor3 = Color3.new(1, 1, 1)
+    TPBall.Parent = ScreenGui
+    
+    local UICorner2 = Instance.new("UICorner")
+    UICorner2.CornerRadius = UDim.new(1, 0)
+    UICorner2.Parent = TPBall
+    
+    ApplyRGB(TPBall)
+    MakeDraggable(TPBall)
+    
+    -- Animação de queda
+    local tweenInfo = TweenInfo.new(2, Enum.EasingStyle.Bounce, Enum.EasingDirection.Out)
+    local tweenPower = TweenService:Create(PowerBall, tweenInfo, {Position = UDim2.new(0.4, 0, 0.1, 0)})
+    local tweenTP = TweenService:Create(TPBall, tweenInfo, {Position = UDim2.new(0.6, 0, 0.1, 0)})
+    
+    tweenPower:Play()
+    tweenTP:Play()
+    
+    return PowerBall, TPBall
+end
+
+local PowerBall, TPBall = CreateFallingBalls()
+
+-- 4. Interface Principal (Abre ao clicar no PowerScript)
+local MainFrame = Instance.new("Frame")
+MainFrame.Name = "MainFrame"
+MainFrame.Size = UDim2.new(0, 400, 0, 500)
+MainFrame.Position = UDim2.new(0.5, -200, 0.5, -250)
+MainFrame.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
+MainFrame.Visible = false
+MainFrame.Parent = ScreenGui
+
+local MainCorner = Instance.new("UICorner")
+MainCorner.CornerRadius = UDim.new(0, 10)
+MainCorner.Parent = MainFrame
+
+MakeDraggable(MainFrame)
+
+local Title = Instance.new("TextLabel")
+Title.Size = UDim2.new(1, 0, 0, 40)
+Title.BackgroundTransparency = 1
+Title.Text = "PowerScript Menu"
+Title.TextColor3 = Color3.new(1, 1, 1)
+Title.TextSize = 24
+Title.Font = Enum.Font.GothamBold
+Title.Parent = MainFrame
+
+-- Animação de preencher a tela ao clicar na bolinha
+PowerBall.MouseButton1Click:Connect(function()
+    -- Efeito de preencher a tela
+    local FillFrame = Instance.new("Frame")
+    FillFrame.Size = UDim2.new(0, 0, 0, 0)
+    FillFrame.Position = UDim2.new(0.5, 0, 0.5, 0)
+    FillFrame.AnchorPoint = Vector2.new(0.5, 0.5)
+    FillFrame.BackgroundColor3 = PowerBall.BackgroundColor3
+    FillFrame.ZIndex = 10
+    FillFrame.Parent = ScreenGui
+    
+    local FillText = Instance.new("TextLabel")
+    FillText.Size = UDim2.new(1, 0, 1, 0)
+    FillText.BackgroundTransparency = 1
+    FillText.Text = "PowerScript"
+    FillText.TextColor3 = Color3.new(1, 1, 1)
+    FillText.TextScaled = true
+    FillText.ZIndex = 11
+    FillText.Parent = FillFrame
+    
+    local tweenFill = TweenService:Create(FillFrame, TweenInfo.new(1, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {Size = UDim2.new(2, 0, 2, 0)})
+    tweenFill:Play()
+    
+    tweenFill.Completed:Connect(function()
+        task.wait(0.5)
+        FillFrame:Destroy()
+        MainFrame.Visible = not MainFrame.Visible
+    end)
+end)
+
+-- 5. Controles da Interface
+
+-- Velocidade
+local SpeedLabel = Instance.new("TextLabel")
+SpeedLabel.Size = UDim2.new(0.4, 0, 0, 30)
+SpeedLabel.Position = UDim2.new(0.05, 0, 0.1, 0)
+SpeedLabel.Text = "Velocidade:"
+SpeedLabel.TextColor3 = Color3.new(1, 1, 1)
+SpeedLabel.BackgroundTransparency = 1
+SpeedLabel.Parent = MainFrame
+
+local SpeedBox = Instance.new("TextBox")
+SpeedBox.Size = UDim2.new(0.4, 0, 0, 30)
+SpeedBox.Position = UDim2.new(0.5, 0, 0.1, 0)
+SpeedBox.Text = "16"
+SpeedBox.BackgroundColor3 = Color3.fromRGB(50, 50, 50)
+SpeedBox.TextColor3 = Color3.new(1, 1, 1)
+SpeedBox.Parent = MainFrame
+
+SpeedBox.FocusLost:Connect(function()
+    local speed = tonumber(SpeedBox.Text)
+    if speed and LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("Humanoid") then
+        LocalPlayer.Character.Humanoid.WalkSpeed = speed
+    end
+end)
+
+-- Distância de Teleporte
+local DistLabel = Instance.new("TextLabel")
+DistLabel.Size = UDim2.new(0.4, 0, 0, 30)
+DistLabel.Position = UDim2.new(0.05, 0, 0.2, 0)
+DistLabel.Text = "Distância TP:"
+DistLabel.TextColor3 = Color3.new(1, 1, 1)
+DistLabel.BackgroundTransparency = 1
+DistLabel.Parent = MainFrame
+
+local DistBox = Instance.new("TextBox")
+DistBox.Size = UDim2.new(0.4, 0, 0, 30)
+DistBox.Position = UDim2.new(0.5, 0, 0.2, 0)
+DistBox.Text = "10"
+DistBox.BackgroundColor3 = Color3.fromRGB(50, 50, 50)
+DistBox.TextColor3 = Color3.new(1, 1, 1)
+DistBox.Parent = MainFrame
+
+-- Botão TP (A bolinha TP)
+TPBall.MouseButton1Click:Connect(function()
+    local dist = tonumber(DistBox.Text) or 10
+    local char = LocalPlayer.Character
+    if char and char:FindFirstChild("HumanoidRootPart") then
+        local hrp = char.HumanoidRootPart
+        -- Teleporta para frente na direção que está olhando
+        hrp.CFrame = hrp.CFrame * CFrame.new(0, 0, -dist)
+    end
+end)
+
+-- ESP
+local ESPButton = Instance.new("TextButton")
+ESPButton.Size = UDim2.new(0.9, 0, 0, 40)
+ESPButton.Position = UDim2.new(0.05, 0, 0.3, 0)
+ESPButton.Text = "ESP: Desativado"
+ESPButton.BackgroundColor3 = Color3.fromRGB(200, 50, 50) -- Vermelho
+ESPButton.TextColor3 = Color3.new(1, 1, 1)
+ESPButton.Parent = MainFrame
+
+local ESPEnabled = false
+local ESPFolder = Instance.new("Folder")
+ESPFolder.Name = "ESPFolder"
+ESPFolder.Parent = CoreGui
+
+local function CreateESP(player)
+    if player == LocalPlayer then return end
+    
+    local highlight = Instance.new("Highlight")
+    highlight.Name = player.Name
+    highlight.FillColor = Color3.new(1, 1, 1)
+    highlight.OutlineColor = Color3.new(1, 1, 1)
+    highlight.FillTransparency = 0.5
+    highlight.OutlineTransparency = 0
+    
+    local billboard = Instance.new("BillboardGui")
+    billboard.Name = player.Name .. "_Tag"
+    billboard.Size = UDim2.new(0, 200, 0, 50)
+    billboard.StudsOffset = Vector3.new(0, 3, 0)
+    billboard.AlwaysOnTop = true
+    
+    local textLabel = Instance.new("TextLabel")
+    textLabel.Size = UDim2.new(1, 0, 1, 0)
+    textLabel.BackgroundTransparency = 1
+    textLabel.TextScaled = true
+    textLabel.TextColor3 = Color3.new(1, 1, 1)
+    textLabel.Parent = billboard
+    
+    -- Efeito RGB no ESP
+    task.spawn(function()
+        local hue = 0
+        while ESPEnabled and player.Parent do
+            hue = hue + 0.01
+            if hue >= 1 then hue = 0 end
+            local color = Color3.fromHSV(hue, 1, 1)
+            highlight.FillColor = color
+            highlight.OutlineColor = color
+            textLabel.TextColor3 = color
+            
+            if player.Character and player.Character:FindFirstChild("Humanoid") then
+                local health = math.floor(player.Character.Humanoid.Health)
+                textLabel.Text = player.Name .. " | HP: " .. health
+            end
+            task.wait(0.1)
+        end
+    end)
+    
+    local function UpdateESP()
+        if player.Character then
+            highlight.Parent = player.Character
+            billboard.Parent = player.Character:FindFirstChild("Head") or player.Character:FindFirstChild("HumanoidRootPart")
+        end
+    end
+    
+    UpdateESP()
+    player.CharacterAdded:Connect(UpdateESP)
+    
+    -- Guardar referências no folder para limpeza posterior
+    local ref = Instance.new("StringValue")
+    ref.Name = player.Name .. "_ref"
+    ref.Parent = ESPFolder
+    
+    -- Limpar ao remover jogador
+    player.AncestryChanged:Connect(function()
+        if not player.Parent then
+            if highlight and highlight.Parent then highlight:Destroy() end
+            if billboard and billboard.Parent then billboard:Destroy() end
+            if ref and ref.Parent then ref:Destroy() end
+        end
+    end)
+end
+
+local function ToggleESP()
+    ESPEnabled = not ESPEnabled
+    if ESPEnabled then
+        ESPButton.Text = "ESP: Ativado"
+        ESPButton.BackgroundColor3 = Color3.fromRGB(50, 200, 50) -- Verde
+        for _, player in pairs(Players:GetPlayers()) do
+            CreateESP(player)
+        end
+        Players.PlayerAdded:Connect(CreateESP)
+    else
+        ESPButton.Text = "ESP: Desativado"
+        ESPButton.BackgroundColor3 = Color3.fromRGB(200, 50, 50) -- Vermelho
+        ESPFolder:ClearAllChildren()
+        -- Limpar highlights dos personagens
+        for _, player in pairs(Players:GetPlayers()) do
+            if player.Character then
+                for _, v in pairs(player.Character:GetChildren()) do
+                    if v:IsA("Highlight") then v:Destroy() end
+                end
+            end
+        end
+    end
+end
+
+ESPButton.MouseButton1Click:Connect(ToggleESP)
+
+-- Sistema de Busca de Jogador
+local SearchLabel = Instance.new("TextLabel")
+SearchLabel.Size = UDim2.new(0.9, 0, 0, 30)
+SearchLabel.Position = UDim2.new(0.05, 0, 0.45, 0)
+SearchLabel.Text = "Buscar Jogador:"
+SearchLabel.TextColor3 = Color3.new(1, 1, 1)
+SearchLabel.BackgroundTransparency = 1
+SearchLabel.Parent = MainFrame
+
+local SearchBox = Instance.new("TextBox")
+SearchBox.Size = UDim2.new(0.9, 0, 0, 30)
+SearchBox.Position = UDim2.new(0.05, 0, 0.52, 0)
+SearchBox.Text = ""
+SearchBox.PlaceholderText = "Nome do Jogador"
+SearchBox.BackgroundColor3 = Color3.fromRGB(50, 50, 50)
+SearchBox.TextColor3 = Color3.new(1, 1, 1)
+SearchBox.Parent = MainFrame
+
+local InfoFrame = Instance.new("Frame")
+InfoFrame.Size = UDim2.new(0.9, 0, 0, 100)
+InfoFrame.Position = UDim2.new(0.05, 0, 0.6, 0)
+InfoFrame.BackgroundColor3 = Color3.fromRGB(40, 40, 40)
+InfoFrame.Parent = MainFrame
+
+local AvatarImage = Instance.new("ImageLabel")
+AvatarImage.Size = UDim2.new(0, 80, 0, 80)
+AvatarImage.Position = UDim2.new(0.05, 0, 0.1, 0)
+AvatarImage.BackgroundTransparency = 1
+AvatarImage.Parent = InfoFrame
+
+local PlayerInfoText = Instance.new("TextLabel")
+PlayerInfoText.Size = UDim2.new(0.6, 0, 0.8, 0)
+PlayerInfoText.Position = UDim2.new(0.35, 0, 0.1, 0)
+PlayerInfoText.Text = "Aguardando..."
+PlayerInfoText.TextColor3 = Color3.new(1, 1, 1)
+PlayerInfoText.BackgroundTransparency = 1
+PlayerInfoText.TextXAlignment = Enum.TextXAlignment.Left
+PlayerInfoText.Parent = InfoFrame
+
+local TargetPlayer = nil
+
+SearchBox.FocusLost:Connect(function()
+    local name = SearchBox.Text:lower()
+    TargetPlayer = nil
+    for _, p in pairs(Players:GetPlayers()) do
+        if p.Name:lower():sub(1, #name) == name or p.DisplayName:lower():sub(1, #name) == name then
+            TargetPlayer = p
+            break
+        end
+    end
+    
+    if TargetPlayer then
+        local health = "N/A"
+        if TargetPlayer.Character and TargetPlayer.Character:FindFirstChild("Humanoid") then
+            health = math.floor(TargetPlayer.Character.Humanoid.Health)
+        end
+        PlayerInfoText.Text = "Nome: " .. TargetPlayer.Name .. "\nDisplay: " .. TargetPlayer.DisplayName .. "\nVida: " .. health
+        
+        -- Carregar Avatar
+        local content, isReady = Players:GetUserThumbnailAsync(TargetPlayer.UserId, Enum.ThumbnailType.HeadShot, Enum.ThumbnailSize.Size420x420)
+        AvatarImage.Image = content
+    else
+        PlayerInfoText.Text = "Jogador não encontrado."
+        AvatarImage.Image = ""
+    end
+end)
+
+-- Botões de Ação do Jogador
+local TPToPlayerBtn = Instance.new("TextButton")
+TPToPlayerBtn.Size = UDim2.new(0.4, 0, 0, 30)
+TPToPlayerBtn.Position = UDim2.new(0.05, 0, 0.85, 0)
+TPToPlayerBtn.Text = "Teleportar"
+TPToPlayerBtn.BackgroundColor3 = Color3.fromRGB(60, 60, 60)
+TPToPlayerBtn.TextColor3 = Color3.new(1, 1, 1)
+TPToPlayerBtn.Parent = MainFrame
+
+TPToPlayerBtn.MouseButton1Click:Connect(function()
+    if TargetPlayer and TargetPlayer.Character and TargetPlayer.Character:FindFirstChild("HumanoidRootPart") then
+        local char = LocalPlayer.Character
+        if char and char:FindFirstChild("HumanoidRootPart") then
+            char.HumanoidRootPart.CFrame = TargetPlayer.Character.HumanoidRootPart.CFrame
+        end
+    end
+end)
+
+local SpectateBtn = Instance.new("TextButton")
+SpectateBtn.Size = UDim2.new(0.4, 0, 0, 30)
+SpectateBtn.Position = UDim2.new(0.55, 0, 0.85, 0)
+SpectateBtn.Text = "Espiar: OFF"
+SpectateBtn.BackgroundColor3 = Color3.fromRGB(200, 50, 50)
+SpectateBtn.TextColor3 = Color3.new(1, 1, 1)
+SpectateBtn.Parent = MainFrame
+
+local Spectating = false
+
+SpectateBtn.MouseButton1Click:Connect(function()
+    if not TargetPlayer then return end
+    
+    Spectating = not Spectating
+    if Spectating then
+        SpectateBtn.Text = "Espiar: ON"
+        SpectateBtn.BackgroundColor3 = Color3.fromRGB(50, 200, 50)
+        workspace.CurrentCamera.CameraSubject = TargetPlayer.Character:FindFirstChild("Humanoid")
+    else
+        SpectateBtn.Text = "Espiar: OFF"
+        SpectateBtn.BackgroundColor3 = Color3.fromRGB(200, 50, 50)
+        if LocalPlayer.Character then
+            workspace.CurrentCamera.CameraSubject = LocalPlayer.Character:FindFirstChild("Humanoid")
+        end
+    end
+end)
+
+print("PowerScript carregado com sucesso!")
